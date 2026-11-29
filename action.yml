@@ -165,9 +165,14 @@ runs:
             # we can just append the -$SYSTEM to it.
             LATEST_LOCATION=$(curl "${CURL_FLAGS[@]}" --head https://channels.nixos.org/nix-latest/nix-installer --write-out "%{redirect_url}\n" --output /dev/null)
             DOWNLOAD_URL="${LATEST_LOCATION}-${SYSTEM}"
-          # TODO: Compatibility with beta nix releases for versions < 2.36.0 that point to github releases.
           else
-            DOWNLOAD_URL="https://releases.nixos.org/nix/nix-${VERSION}/${BINARY_NAME}"
+            IFS='.' read -r VERSION_MAJOR VERSION_MINOR VERSION_PATCH <<<"$VERSION"
+            # Compatibility with beta nix releases for versions < 2.36.0 that point to github releases.
+            if [ "$VERSION_MAJOR" -eq 2 ] && [ "$VERSION_MINOR" -lt 36 ]; then
+              DOWNLOAD_URL="https://github.com/NixOS/nix-installer/releases/download/${VERSION}/${BINARY_NAME}"
+            else
+              DOWNLOAD_URL="https://releases.nixos.org/nix/nix-${VERSION}/${BINARY_NAME}"
+            fi
           fi
 
           echo "Downloading from: $DOWNLOAD_URL"
