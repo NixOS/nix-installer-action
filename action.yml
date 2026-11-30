@@ -215,8 +215,7 @@ runs:
       shell: bash
       env:
         NIX_INSTALLER_NO_CONFIRM: "true"
-        # Through the environment, not through ${{ }}: interpolation puts
-        # the value in the script text, where set -x traces it.
+        # Passed via env so the token is not part of the traced script text.
         GITHUB_TOKEN_FOR_NIX: ${{ inputs.github-token }}
       run: |
         set -x
@@ -270,10 +269,8 @@ runs:
             EXTRA_CONF="${{ inputs.extra-conf }}"
           fi
         fi
-        # Without access-tokens, Nix fetches from github.com anonymously and
-        # gets 60 requests an hour, shared with everything else on the
-        # runner's address. Skipped when the caller has set access-tokens
-        # themselves, so their value is not written alongside this one.
+        # Avoid GitHub's anonymous rate limit, unless the caller already set
+        # access-tokens.
         if [ -n "${GITHUB_TOKEN_FOR_NIX:-}" ] &&
           ! printf '%s\n' "$EXTRA_CONF" | grep -qE '(^|[[:space:]])(extra-)?access-tokens[[:space:]]*='; then
           set +x
@@ -303,8 +300,7 @@ runs:
             ;;
         esac
 
-        # Clean out the token before showing it to the logs. Use the loop that
-        # is compatible with macOS's bash 3.2.
+        # Redact the token from the logged command (loop for macOS bash 3.2).
         set +x
         SHOWN_ARGS=()
         for arg in "${INSTALL_ARGS[@]}"; do
