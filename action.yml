@@ -46,6 +46,10 @@ inputs:
     description: "Enable KVM for hardware-accelerated virtualization on Linux runners"
     required: false
     default: "true"
+  github-token:
+    description: "Token Nix uses for github.com, written to nix.conf as access-tokens. Set to the empty string to write none."
+    required: false
+    default: ${{ github.token }}
 
 runs:
   using: "composite"
@@ -211,6 +215,8 @@ runs:
       shell: bash
       env:
         NIX_INSTALLER_NO_CONFIRM: "true"
+        # Passed via env so the token is not part of the traced script text.
+        GITHUB_TOKEN_FOR_NIX: ${{ inputs.github-token }}
       run: |
         set -x
         INSTALLER_DIR="${{ steps.download.outputs.path }}"
@@ -263,6 +269,18 @@ runs:
             EXTRA_CONF="${{ inputs.extra-conf }}"
           fi
         fi
+        # Avoid GitHub's anonymous rate limit, unless the caller already set
+        # access-tokens.
+        if [ -n "${GITHUB_TOKEN_FOR_NIX:-}" ] &&
+          ! printf '%s\n' "$EXTRA_CONF" | grep -qE '(^|[[:space:]])(extra-)?access-tokens[[:space:]]*='; then
+          set +x
+          if [ -n "$EXTRA_CONF" ]; then
+            EXTRA_CONF="$EXTRA_CONF"$'\n'"access-tokens = github.com=$GITHUB_TOKEN_FOR_NIX"
+          else
+            EXTRA_CONF="access-tokens = github.com=$GITHUB_TOKEN_FOR_NIX"
+          fi
+          set -x
+        fi
         # TODO: Detect certificate bundle on the host instead of potentially using
         # the bundled cacert package.
         if [ -n "$EXTRA_CONF" ]; then
@@ -282,13 +300,23 @@ runs:
             ;;
         esac
 
+        # Redact the token from the logged command (loop for macOS bash 3.2).
+        set +x
+        SHOWN_ARGS=()
+        for arg in "${INSTALL_ARGS[@]}"; do
+          if [ -n "${GITHUB_TOKEN_FOR_NIX:-}" ]; then
+            arg="${arg//$GITHUB_TOKEN_FOR_NIX/***}"
+          fi
+          SHOWN_ARGS+=("$arg")
+        done
+
         echo "::group::Installation command"
         echo "PLANNER: '$PLANNER'"
         echo "add-channel input: ${{ inputs.add-channel }}"
         if [ -n "$PLANNER" ]; then
-          echo "Full command: sudo $INSTALLER_BINARY install $PLANNER ${INSTALL_ARGS[@]}"
+          echo "Full command: sudo $INSTALLER_BINARY install $PLANNER ${SHOWN_ARGS[@]}"
         else
-          echo "Full command: sudo $INSTALLER_BINARY install ${INSTALL_ARGS[@]}"
+          echo "Full command: sudo $INSTALLER_BINARY install ${SHOWN_ARGS[@]}"
         fi
         echo "::endgroup::"
 
