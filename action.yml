@@ -50,6 +50,10 @@ inputs:
     description: "Token Nix uses for github.com, written to nix.conf as access-tokens. Set to the empty string to write none."
     required: false
     default: ${{ github.token }}
+  daemon-env:
+    description: "Environment variables to expose to nix-daemon (one per line: NAME to forward from step env if set, or NAME=VALUE)"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -356,22 +360,21 @@ runs:
     - name: Start nix-daemon manually (for no-init environments)
       shell: bash
       if: steps.init.outputs.use_init == 'no' && runner.os == 'Linux'
+      env:
+        # Passed via env so secret values are never interpolated into traced shell text.
+        DAEMON_ENV: ${{ inputs.daemon-env }}
       run: |
         echo "Starting nix-daemon manually (no-init mode)..."
-        sudo /nix/var/nix/profiles/default/bin/nix-daemon &
+        "${{ github.action_path }}/scripts/daemon-env.sh" spawn-daemon /nix/var/nix/profiles/default/bin/nix-daemon
 
-        for i in {1..300}; do
-          if [ -S /nix/var/nix/daemon-socket/socket ]; then
-            echo "nix-daemon is ready"
-            break
-          fi
-          sleep 0.1
-        done
-
-        if [ ! -S /nix/var/nix/daemon-socket/socket ]; then
-          echo "::error ::nix-daemon socket not available after 30 seconds"
-          exit 1
-        fi
+    - name: Configure nix-daemon environment
+      shell: bash
+      if: steps.init.outputs.use_init == 'yes' && inputs.daemon-env != ''
+      env:
+        # Passed via env so secret values are never interpolated into traced shell text.
+        DAEMON_ENV: ${{ inputs.daemon-env }}
+      run: |
+        "${{ github.action_path }}/scripts/daemon-env.sh" configure-init "${{ steps.platform.outputs.os }}"
 
     - name: Setup Nix in PATH
       shell: bash
