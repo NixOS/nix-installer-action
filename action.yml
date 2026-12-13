@@ -215,6 +215,9 @@ runs:
       shell: bash
       env:
         NIX_INSTALLER_NO_CONFIRM: "true"
+        # Avoid costly time machine exclusions for the store. This assumes
+        # that the runner is ephemeral. Supported since nix-installer 2.36.1.
+        NIX_INSTALLER_NO_TIME_MACHINE_EXCLUSIONS: "true"
         # Passed via env so the token is not part of the traced script text.
         GITHUB_TOKEN_FOR_NIX: ${{ inputs.github-token }}
       run: |
