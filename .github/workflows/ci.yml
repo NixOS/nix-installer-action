@@ -201,6 +201,63 @@ jobs:
             exit 1
           fi
 
+  daemon-env:
+    name: Daemon env (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-systemd
+            os: ubuntu-latest
+            init: auto
+          - name: linux-init-no
+            os: ubuntu-latest
+            init: "no"
+          - name: linux-container
+            os: ubuntu-slim
+            init: auto
+          - name: darwin-launchd
+            os: macos-latest
+            init: auto
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./
+        env:
+          TEST_DAEMON_FROM_ENV: from-step-env
+        with:
+          init: ${{ matrix.init }}
+          daemon-env: |
+            TEST_DAEMON_FROM_ENV
+            TEST_DAEMON_INLINE=inline-value
+
+      - name: Verify daemon-env via FOD impureEnvVars
+        env:
+          TEST_FOD_NAME: test-daemon-env-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          nix build --no-link --impure --file - <<'EOF'
+          let
+            pkgs = import (builtins.getFlake (toString ./.)).inputs.nixpkgs {
+              system = builtins.currentSystem;
+            };
+          in
+          pkgs.runCommand (builtins.getEnv "TEST_FOD_NAME") {
+            impureEnvVars = [ "TEST_DAEMON_FROM_ENV" "TEST_DAEMON_INLINE" ];
+            outputHashAlgo = "sha256";
+            outputHashMode = "flat";
+            outputHash = "sha256-Jok2eyBcFs4y7UIAlCuLix4mLfxw2byfvHfElpmk8d8=";
+          } ''
+            if [ "''${TEST_DAEMON_FROM_ENV:-}" = "from-step-env" ] &&
+               [ "''${TEST_DAEMON_INLINE:-}" = "inline-value" ]; then
+              printf ok > "$out"
+            else
+              echo >&2 "unexpected daemon env"
+              exit 1
+            fi
+          ''
+          EOF
+
   tests:
     name: All tests passed
     runs-on: ubuntu-latest
@@ -209,6 +266,7 @@ jobs:
       - install
       - install-options
       - github-token
+      - daemon-env
     if: always()
     steps:
       - name: Check all jobs passed
@@ -216,7 +274,8 @@ jobs:
           if [[ "${{ needs.formatting.result }}" != "success" ]] || \
              [[ "${{ needs.install.result }}" != "success" ]] || \
              [[ "${{ needs.install-options.result }}" != "success" ]] || \
-             [[ "${{ needs.github-token.result }}" != "success" ]]; then
+             [[ "${{ needs.github-token.result }}" != "success" ]] || \
+             [[ "${{ needs.daemon-env.result }}" != "success" ]]; then
             echo "Some tests failed"
             exit 1
           fi

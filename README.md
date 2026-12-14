@@ -52,6 +52,7 @@ You can override this behavior:
 | `add-channel` | Setup the default system channels | `false` |
 | `init` | Init system: `auto` (detect container), `yes` (use systemd/launchd), `no` (manual daemon) | `auto` |
 | `trust-runner-user` | Add the current user to `trusted-users` in nix.conf | `true` |
+| `daemon-env` | Environment variables to expose to `nix-daemon` (one per line: `NAME` from step env or `NAME=VALUE`) | `""` |
 
 ## Supported Platforms
 
