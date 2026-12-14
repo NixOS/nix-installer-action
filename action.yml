@@ -292,7 +292,7 @@ runs:
             PLANNER="linux"
             ;;
           darwin)
-            PLANNER=""
+            PLANNER="macos"
             ;;
           *)
             echo "::error ::Unsupported RUNNER_OS: $RUNNER_OS"
@@ -313,19 +313,12 @@ runs:
         echo "::group::Installation command"
         echo "PLANNER: '$PLANNER'"
         echo "add-channel input: ${{ inputs.add-channel }}"
-        if [ -n "$PLANNER" ]; then
-          echo "Full command: sudo $INSTALLER_BINARY install $PLANNER ${SHOWN_ARGS[@]}"
-        else
-          echo "Full command: sudo $INSTALLER_BINARY install ${SHOWN_ARGS[@]}"
-        fi
+        echo "Full command: sudo $INSTALLER_BINARY install $PLANNER ${SHOWN_ARGS[@]}"
         echo "::endgroup::"
 
         echo "Starting Nix installation..."
-        if [ -n "$PLANNER" ]; then
-          sudo "$INSTALLER_BINARY" install "$PLANNER" "${INSTALL_ARGS[@]}"
-        else
-          sudo "$INSTALLER_BINARY" install "${INSTALL_ARGS[@]}"
-        fi
+        # TODO: use --no-time-machine-exclusions once installers < 2.36.1 are gone
+        sudo env NIX_INSTALLER_NO_TIME_MACHINE_EXCLUSIONS=true "$INSTALLER_BINARY" install "$PLANNER" "${INSTALL_ARGS[@]}"
 
         if [ $? -ne 0 ]; then
           echo "::error ::nix-installer failed"
